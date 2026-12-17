@@ -44,7 +44,7 @@ function wav(buf){
  }
  return new Blob([v],{type:'audio/wav'});
 }
-function convert(source,format,target){
+function convert(source,format,target,cut){
  return new Promise((resolve,reject)=>{
   const worker=new Worker('encode-worker.js');
   function fail(){worker.terminate();reject(Error('转码失败，可尝试导出 WAV。'))}
@@ -54,12 +54,12 @@ function convert(source,format,target){
    if(data.bytes){worker.terminate();resolve(new Blob([data.bytes],{type:target==='mp3'?'audio/mpeg':'audio/flac'}))}
    else msg('正在转码 '+data.pct+'%');
   };
-  worker.postMessage({source,format,target});
+  worker.postMessage({source,format,target,cut});
  });
 }
 
 const track=()=>({vol:1,mute:false,solo:false}),clamp=(x,l,r)=>Math.min(r,Math.max(l,x)),finish=c=>c.t+c.len;
-let bank=[],tracks=[track(),track(),track()],clips=[],selected=0,current=-1,next=1,pos=0,a=0,b=0,N=0,span=16,zoom=1,snap=true,loop=false,busy=false,past=[],future=[],dirty=false;
+let marks=[],bank=[],tracks=[track(),track(),track()],clips=[],selected=0,current=-1,next=1,pos=0,a=0,b=0,N=0,span=16,zoom=1,snap=true,loop=false,busy=false,past=[],future=[],dirty=false;
 const active=()=>clips.find(c=>c.id===selected);
 function stamp(t){
  const ms=Math.round(1000*t);
@@ -68,11 +68,11 @@ function stamp(t){
 function el(tag,cls='',text=''){
  const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;
 }
-function snapshot(){return structuredClone({tracks,clips,selected,pos,a,b})}
+function snapshot(){return structuredClone({tracks,clips,selected,pos,a,b,marks})}
 function commit(old=snapshot()){past.push(old);if(past.length>80)past.shift();future=[];dirty=true}
 function undo(from,to){
  if(!from.length)return;
- stop();to.push(snapshot());({clips,tracks,selected,pos,a,b}=from.pop());dirty=true;render();
+ stop();to.push(snapshot());({clips,tracks,selected,pos,a,b,marks}=from.pop());dirty=true;render();
 }
 $('undo').onclick=()=>undo(past,future);$('redo').onclick=()=>undo(future,past);
 function put(id,row,t){
@@ -176,9 +176,9 @@ function showTracks(){
   head.append(row,slider);$('mix').append(head);
   const line=el('div','line');line.dataset.row=i;$('rows').append(line);
  });
- const r=$('ruler'),g=r.getContext('2d'),width=r.width=r.clientWidth;r.height=32;
+ const r=$('ruler'),g=r.getContext('2d'),width=r.width=Math.min(16384,r.clientWidth);r.height=32;
  g.fillStyle='#c6d7e4';g.font='12px Consolas';
- for(let i=0;i<width-68;i+=100){g.fillText(stamp(span*i/width),i+5,19);g.fillRect(i,24,1,8)}
+ for(let i=0;i<width-68;i+=Math.max(35,100*width/r.clientWidth)){g.fillText(stamp(span*i/width),i+5,19);g.fillRect(i,24,1,8)}
  // Give overlapping clips separate hit targets, including completely covered clips.
  const lanes=new Map(),layers=tracks.map(()=>[]);
  for(const c of [...clips].sort((x,y)=>x.t-y.t)){
@@ -202,28 +202,29 @@ function showTracks(){
  }
 }
 function time(){
- $('time').value=stamp(pos);$('seek').value=pos;$('needle').style.left=pos/span*100+'%';
+ if(document.activeElement!==$('time'))$('time').value=stamp(pos);$('seek').value=pos;$('needle').style.left=pos/span*100+'%';
 }
 function controls(){
  const c=active(),range=b>a;
- $('only').disabled=!range;if(!range)$('only').checked=false;
+
  $('undo').disabled=!past.length;$('redo').disabled=!future.length;
  $('split').disabled=$('play').disabled=$('save').disabled=!N;
  $('cut').disabled=$('ripple').disabled=!range&&!c;$('keep').disabled=!range;$('cross').disabled=!c;
  $('clipName').textContent=c?bank[c.src].name+' · '+stamp(c.len):'选择片段调整参数';
  for(const k of ['db','fi','fo']){$(k).disabled=!c;$(k).value=c?+c[k].toFixed(3):''}
  $('selection').textContent=range?'选区 '+stamp(b-a):clips.length+' 个片段 · '+tracks.length+' 轨';
- $('details').textContent=($('only').checked?'选区 · '+stamp(b-a):'整条时间线 · '+stamp(N))+' · 立体声';
+ updateRangeControls();
  Object.assign($('region').style,{display:range?'block':'none',left:a/span*100+'%',width:(b-a)/span*100+'%'});
  time();
 }
 function render(){
  N=clips.reduce((n,c)=>Math.max(n,finish(c)),0);span=N?N*1.06:16;
+ marks=marks.filter(m=>m.l<N).map(m=>({...m,r:Math.min(m.r,N)}));
  pos=clamp(pos,0,N);a=Math.min(a,N);b=Math.min(b,N);
  $('seek').max=N||1;$('total').value=stamp(N);$('lane').style.width=zoom*100+'%';$('fit').textContent=zoom+'×';
- showBank();showTracks();controls();
+ showBank();showTracks();renderMarks();controls();
 }
-$('only').onchange=controls;
+
 $('add').onclick=()=>{stop();commit();tracks.push(track());render();$('editor').scrollTop=$('editor').scrollHeight};
 window.onresize=showTracks;
 
@@ -231,8 +232,8 @@ window.onresize=showTracks;
 let playing=false,clock,end,frame,live=[],preview=null;
 function level(tr){return tr.mute||(!tr.solo&&tracks.some(t=>t.solo))?0:tr.vol}
 function syncLevels(){for(const n of live)n.bus.gain.value=level(tracks[n.row]);controls()}
-function schedule(context,dest,left,right){
- const start=context.currentTime,events=[];
+function schedule(context,dest,left,right,delay=0){
+ const start=context.currentTime+delay,events=[];
  for(const c of clips){
   const l=Math.max(c.t,left),r=Math.min(finish(c),right);
   if(r-l<1e-7)continue;
@@ -294,7 +295,11 @@ $('seek').oninput=e=>seek(+e.target.value);
 $('start').onclick=()=>{stop();seek(a)};
 $('clear').onclick=()=>{stop();a=b=selected=0;render()};
 $('snap').onclick=()=>$('snap').classList.toggle('on',snap=!snap);
-function scale(z){zoom=clamp(z,1,16);render();follow()}
+function scale(z){
+ const x=pos/span,scroller=$('scroll'),anchor=clamp(x*$('lane').clientWidth-scroller.scrollLeft,0,scroller.clientWidth);
+ zoom=clamp(z,1,16);$('lane').style.width=zoom*100+'%';$('fit').textContent=zoom+'×';
+ showTracks();scroller.scrollLeft=x*$('lane').clientWidth-anchor;
+}
 $('minus').onclick=()=>scale(zoom/2);$('plus').onclick=()=>scale(zoom*2);$('fit').onclick=()=>scale(1);
 function locate(e){const rect=$('lane').getBoundingClientRect();return clamp((e.clientX-rect.left)*span/rect.width,0,span)}
 function magnet(t,skip,delta=0){
@@ -311,6 +316,19 @@ function normalize(c){
 }
 $('lane').onpointerdown=e=>{
  if(e.button||busy||!N)return;
+ if(e.target.dataset.point){
+  stop();
+  const left=e.target.dataset.point==='i',lane=$('lane');
+  lane.setPointerCapture(e.pointerId);
+  lane.onpointermove=ev=>{
+   const t=clamp(locate(ev),0,N);
+   if(left)pos=a=Math.min(t,Math.max(0,b-.001));
+   else pos=b=Math.max(t,Math.min(N,a+.001));
+   controls();
+  };
+  lane.onpointerup=lane.onpointercancel=()=>{lane.onpointermove=lane.onpointerup=lane.onpointercancel=null};
+  return;
+ }
  stop();const lane=$('lane'),box=e.target.closest('.clip'),x=locate(e),old=snapshot(),edge=e.target.tagName==='U'?e.target.className:'';
  const c=box?clips.find(c=>c.id===+box.dataset.id):null,initial={...c};
  if(razor&&c){
@@ -374,7 +392,7 @@ function trim(mode){
    if(x.t<a)out.push(part(x,x.t,Math.min(a,finish(x))));
    if(finish(x)>b){const tail=part(x,Math.max(b,x.t),finish(x));if(mode==='ripple')tail.t-=b-a;out.push(tail)}
    return out;
-  });pos=mode==='keep'?0:a;
+  });adjustMarks(mode,a,b);pos=mode==='keep'?0:a;
  }
  selected=a=b=0;render();
 }
@@ -393,18 +411,16 @@ $('razor').onclick=()=>{
  msg(razor?'在片段上单击切开，按 V 返回移动工具。':'拖动片段移动，拖动左右边缘修剪。');
 };
 window.onkeydown=e=>{
- if(busy||e.target.matches('select,input[type=number]'))return;
+ if(busy||e.target.matches('select,input:not([type=range]),textarea'))return;
  if(['ArrowLeft','ArrowRight'].includes(e.key)){
-  e.preventDefault();seek(pos+(e.key==='ArrowLeft'?-1:1));return;
+  e.preventDefault();const dir=e.key==='ArrowLeft'?-1:1;
+  if(e.shiftKey)jumpCut(dir);else seek(pos+dir);return;
  }
  const k=e.key.toLowerCase();
  if(!e.ctrlKey&&!e.altKey){
   if(k==='c'||k==='v'){if(razor!==(k==='c'))$('razor').click();return}
-  if(k==='i'||k==='o'){
-   if(k==='i'){a=pos;if(b<=a)b=N}
-   else{b=pos;if(a>=b)a=0}
-   controls();return;
-  }
+  if(k==='i'||k==='o'){setPoint(k,pos);return}
+  if(k==='m'){if(!e.repeat)$('remember').click();return}
  }
  const id=e.ctrlKey?({z:e.shiftKey?'redo':'undo',y:'redo',s:'store'})[k]:({' ':'play',delete:e.shiftKey?'ripple':'cut',s:'split',escape:'clear'})[k];
  if(id){e.preventDefault();if(!e.repeat)$(id).click()}
@@ -429,29 +445,10 @@ async function saveAs(name,produce){
 $('raw').onclick=()=>{
  const m=bank[current];saveAs(m.name+' - 原音频.'+m.fmt,()=>m.source);
 };
-async function mix(l,r,rate){
- const frames=Math.round((r-l)*rate);
- if(frames<1||frames>120000000)throw Error('请选取较短的范围分段导出。');
- const offline=new OfflineAudioContext(2,frames,rate);
- schedule(offline,offline.destination,l,r);
- const result=await offline.startRendering();
- let peak=1;
- for(let i=0;i<2;i++)for(const v of result.getChannelData(i))peak=Math.max(peak,Math.abs(v));
- if(peak>1)for(let i=0;i<2;i++){const d=result.getChannelData(i);for(let j=0;j<d.length;j++)d[j]/=peak}
- return result;
-}
-$('save').onclick=()=>{
- const target=$('format').value,rate=+$('rate').value;
- if(!clips.some(c=>level(tracks[c.row])>0&&(!$('only').checked||c.t<b&&finish(c)>a)))return msg('导出范围没有可听片段，请检查选区、轨道音量和独奏状态。');
- saveAs('利叶剪音 - 混音.'+target,async()=>{
-  const blob=wav(await mix($('only').checked?a:0,$('only').checked?b:N,rate));
-  return target==='wav'?blob:convert(blob,'wav',target);
- });
-};
 $('store').onclick=async()=>{
  if(!bank.some(Boolean))return msg('请先导入素材。');
  if(await saveAs('利叶剪音工程.liye',()=>{
-  const meta={version:2,tracks,clips,rate:$('rate').value,files:bank.map(m=>m&&[m.name,m.fmt,m.source.size])};
+  const meta={version:2,tracks,clips,marks,rate:$('rate').value,files:bank.map(m=>m&&[m.name,m.fmt,m.source.size])};
   const bytes=new TextEncoder().encode(JSON.stringify(meta));
   return new Blob(['LIYE02',new Uint32Array([bytes.length]),bytes,...bank.filter(Boolean).map(m=>m.source)]);
  }))dirty=false;
@@ -482,6 +479,9 @@ $('session').onchange=async e=>{
    check([c.t,c.len,c.off,c.fi,c.fo,c.db].every(Number.isFinite)&&c.t>=0&&c.len>0&&c.off>=0&&c.len+c.off<=items[c.src].audio.duration+.001&&c.fi>=0&&c.fo>=0&&c.fi+c.fo<=c.len+.001&&Math.abs(c.db)<=60);
    ids.add(c.id);
   }
+  const saved=data.marks??[];
+  check(Array.isArray(saved)&&saved.length<=500&&saved.every(m=>typeof m.name==='string'&&m.name.length<=80&&Number.isFinite(m.l)&&Number.isFinite(m.r)&&m.l>=0&&m.r>m.l));
+  marks=saved;$('scope').value='full';panel(!!marks.length);
   bank=items;clips=data.clips;tracks=data.tracks;current=bank.findIndex(Boolean);
   next=clips.reduce((n,c)=>Math.max(n,c.id+1),1);
   $('rate').value=data.rate;if(data.rate==='96000'&&$('format').value==='mp3')$('format').value='wav';$('format').onchange();selected=a=b=pos=0;zoom=1;past=[];future=[];dirty=false;render();msg('工程已打开。');
@@ -489,11 +489,9 @@ $('session').onchange=async e=>{
 };
 $('format').onchange=()=>{
  const mp3=$('format').value==='mp3';
+ $('rate').hidden=$('format').value==='copy';
  $('rate').options[2].disabled=mp3;
  if(mp3&&$('rate').value==='96000')$('rate').value='48000';
 };
-$('format').onchange();
 window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};
 setInterval(()=>fetch('/alive').catch(()=>{}),20000);
-render();
-

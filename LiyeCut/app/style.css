@@ -35,3 +35,33 @@ input[type=number]{width:70px;border:1px solid var(--line);border-radius:5px;pad
 .progress{margin:8px 0}#play{height:40px;width:40px;padding:0}#msg{margin:0;font-size:13px}#export{padding:12px 18px}
 @media(max-width:900px){header small{display:none}#drop{grid-template-columns:40% 60%}#info{padding:12px}.inspector{gap:6px}.bin{padding:8px}#editor{grid-template-columns:108px minmax(0,1fr)}}
 .clip.stacked span{font:11px/14px "Microsoft YaHei"}.clip.stacked canvas{height:calc(100% - 14px)}.razor .clip,.razor .clip u{cursor:crosshair}.tools{gap:5px}
+
+#workspace{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0}
+#rangebar{border-top:1px solid var(--line);padding-top:9px;gap:7px}
+#rangebar button,#ranges button{font-size:12px;padding:5px 9px}
+#rangebar input,#time{width:95px;flex:none;text-align:center;font:14px Consolas,monospace;border:1px solid var(--line);color:#963e20;background:#faf6ec;border-radius:5px;padding:5px;cursor:text}
+#length{font:13px Consolas,"Microsoft YaHei",sans-serif}
+#remember{color:var(--orange)}
+#ranges:not([hidden]){display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:285px;gap:6px;margin-left:10px;border:1px solid var(--line);background:#f8f5ed;border-radius:9px;padding:9px}
+#ranges b{font-size:14px}#ranges .row{gap:4px}
+#marks{overflow:auto;height:0;min-height:100%;scrollbar-width:thin}
+#marks:empty:before{display:block;padding:20px 6px;color:#5d6875;font-size:13px;line-height:1.8;content:"在标尺上框选，按 M 记下选段。可以按顺序合并，也可以分别导出。"}
+.mark{padding:5px 3px;border-bottom:1px solid var(--line);border-left:3px solid transparent}
+.mark.active{border-left-color:#c65527;background:#f5e4d0}
+.mark input{cursor:text;background:transparent;border:0;font-weight:600;min-width:0;width:100%;color:inherit}
+#marks button{background:transparent;border:0;padding:3px 5px}#marks button:hover{background:white;color:var(--orange)}
+.mark .row:last-child button:first-child{font:12px Consolas,monospace;color:#405c6c}
+#flags{position:absolute;top:26px;width:100%;height:5px;pointer-events:none}
+#flags div{position:absolute;height:100%;border-radius:3px;border-right:1px solid #202e40;background:#f5ad6f}
+#prev,#nextCut{font:24px/20px Georgia;padding:5px 10px}
+#export select{max-width:175px}
+@media(max-width:980px){#ranges:not([hidden]){width:260px}#rangebar{gap:4px}#length{display:none}.transport{gap:6px}.transport div{gap:6px}}
+@media(max-width:760px){#workspace{display:block}#ranges:not([hidden]){width:100%;height:200px;margin:8px 0 0}}
+@media(max-height:850px){main{margin:9px auto}#items{height:60px}#info{padding:10px 16px}#info strong{margin-top:6px}section,article,#export{padding:10px 13px;margin-bottom:8px}.tools{margin-bottom:7px}#rangebar{padding-top:7px}.progress{margin:6px 0}.inspector{margin:7px 0}.bin{padding:7px 13px}#msg{line-height:1.5}}
+
+
+#region:before,#region:after{display:none}
+#region i{position:absolute;top:calc(50% - 15px);left:-6px;pointer-events:auto;background:#ffb267;border:1px solid #fce2c6;cursor:ew-resize;width:10px;height:30px;border-radius:4px}
+#region i:last-child{left:auto;right:-6px}
+#region i:hover{background:#fc8045}
+#flags{z-index:2}

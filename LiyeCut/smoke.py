@@ -56,7 +56,7 @@ with sync_playwright() as pw:
  p.click('#clear')
  drag('#ruler',50,10,300,10)
  assert ev('b>a')
- p.click('#only')
+ p.select_option('#scope','range')
  dur=ev('b-a')
  for fmt in ['wav','mp3','flac','project']:
   if fmt!='project':p.select_option('#format',fmt)
@@ -72,7 +72,65 @@ with sync_playwright() as pw:
  p.wait_for_function('!busy')
  assert ev('bank[2].fmt==="mp3"&&bank[2].audio.duration>1')
  print('MP3 reimport OK')
- assert not errors,errors
+ import zipfile
+ def save(button='#save'):
+  with p.expect_download(timeout=20000) as d:p.click(button)
+  return d.value.path()
+ def enter(field,value):
+  p.fill('#'+field,value);p.press('#'+field,'Enter')
+ p.click('#clear')
+ enter('time','00:01.250');assert ev('pos')==1.25
+ p.keyboard.press('Shift+ArrowRight');assert ev('pos')==6
+ enter('inTime','0.25');enter('outTime','1.75')
+ p.keyboard.press('m')
+ assert ev('[a,b,marks.length]')==[.25,1.75,1],ev('[a,b,marks]')
+ enter('inTime','3');enter('outTime','5')
+ p.click('#remember')
+ assert ev('marks.length')==2
+ p.locator('.mark input').first.fill('序曲')
+ p.locator('.mark input').first.press('Enter')
+ p.locator('[aria-label=上移]').last.click()
+ assert ev('marks[0].l')==3
+ p.click('#inverse')
+ assert ev('marks.length')==3
+ p.click('#undo')
+ assert ev('marks.length')==2
+ p.select_option('#scope','batch');p.select_option('#format','wav')
+ if os.environ.get('CUT_SCREEN'):
+  p.screenshot(path=os.environ['CUT_SCREEN'],full_page=True)
+ with zipfile.ZipFile(save()) as z:
+  assert z.testzip() is None
+  assert len(z.namelist())==2 and '序曲' in z.namelist()[1],z.namelist()
+  for f,dur in zip(z.namelist(),[2,1.5]):
+   with wave.open(z.open(f)) as w:assert w.getnframes()==48000*dur
+ print('ZIP verified')
+ p.locator('[aria-label=定位选段]').first.click()
+ assert ev('[a,b]')==[3,5]
+ p.locator('[aria-label=试听选段]').first.click()
+ p.wait_for_timeout(180)
+ assert ev('playing&&pos>3')
+ p.click('#play')
+ drag('#region i',4,10,24,10)
+ assert ev('3<a<4')
+ p.locator('[aria-label=定位选段]').first.click()
+ p.locator('#ruler').hover()
+ p.keyboard.down('Control');p.mouse.wheel(0,-120);p.keyboard.up('Control')
+ p.wait_for_function('zoom===2');p.click('#fit')
+ assert ev('zoom===1')
+ p.select_option('#scope','join')
+ with wave.open(str(save())) as w:assert w.getnframes()==48000*3.5
+ project=save('#store')
+ p.set_input_files('#session',project);p.wait_for_function('!busy')
+ assert ev('marks.length===2 && marks[1].name==="序曲"')
+ ev("selected=clips.at(-1).id; a=b=0;render()")
+ start=ev('active().t')
+ enter('inTime',str(start+.2));enter('outTime',str(start+1.1))
+ p.select_option('#scope','range');p.select_option('#format','copy')
+ out=save().read_bytes()
+ assert len(out)>15000 and out[5000:15000] in Path(mp3).read_bytes()
+ print('MP3 source frames verified')
+ assert not errors, errors
+
  browser.close()
 s.shutdown()
 os.chdir(Path(__file__).parent)

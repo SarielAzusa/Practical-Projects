@@ -24,7 +24,7 @@ python build.py
 
 ## 回归测试
 
-需要 Microsoft Edge 和 Python Playwright。测试在临时目录合成两段音频，覆盖多轨导入、拖放、静音、逐秒定位、剃刀、导出、工程重开及 MP3 再导入，无需提供私人音乐文件。
+需要 Microsoft Edge 和 Python Playwright。测试在临时目录合成两段音频，覆盖多轨导入、拖放、静音、逐秒定位、剃刀、导出、工程重开及 MP3 再导入，还会验证分段 ZIP、合并时长和 MP3 原始帧。无需提供私人音乐文件。
 
 ```powershell
 python -m pip install playwright
@@ -35,8 +35,8 @@ python smoke.py
 ## 文件与组件
 
 - `app/studio.js` 管理素材、时间线、播放、离线混音和工程读写。
+- `app/ranges.js` 管理选段、时间码定位、分段打包及按列表混音。
 - `app/ncm.js` 在浏览器本地处理兼容文件。格式参考 [ncmdump](https://github.com/taurusxin/ncmdump)。
 - `app/encode-worker.js` 在独立工作线程中运行转码器。WAV 直接由编辑器写入。
 - 发布包包含未修改的 [@ffmpeg/core 0.12.10](https://www.npmjs.com/package/@ffmpeg/core/v/0.12.10)，许可为 [GPL-2.0-or-later](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)。[上游源代码与构建脚本](https://github.com/ffmpegwasm/ffmpeg.wasm)。
 - Windows 运行时采用 [CPython 3.13.14](https://www.python.org/downloads/release/python-31314/)，许可文本随安装包置于 `runtime/LICENSE.txt`。第三方组件保留各自的许可。
-

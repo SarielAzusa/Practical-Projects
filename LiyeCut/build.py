@@ -28,14 +28,14 @@ with zipfile.ZipFile(out/'runtime/python313.zip','w',zipfile.ZIP_DEFLATED) as z:
    z.write(f,rel)
 (out/'runtime/python313._pth').write_text('python313.zip\n.\n..\n\n',encoding='ascii')
 
-for f in ['app/index.html','app/style.css','app/studio.js','app/ncm.js','app/encode-worker.js',
+for f in ['app/index.html','app/style.css','app/studio.js','app/ranges.js','app/ncm.js','app/encode-worker.js',
           'app/ffmpeg/ffmpeg-core.js','app/ffmpeg/ffmpeg-core.wasm','salon.ico','serve.py']:
  copy(base/f,out/f)
 
 def gen(tag,parent,**kw):return E.SubElement(parent,tag,kw)
 def uid(txt):return str(uuid.uuid5(uuid.NAMESPACE_URL,'net.liye.cut.release/'+txt))
 w=E.Element("Wix",xmlns="http://schemas.microsoft.com/wix/2006/wi")
-p=gen("Product",w,Id="*",Name="利叶剪音",Language="2052",Codepage="936",Version="2.0.0",Manufacturer="利叶剪音",UpgradeCode=uid('upgrade'))
+p=gen("Product",w,Id="*",Name="利叶剪音",Language="2052",Codepage="936",Version="2.1.0",Manufacturer="利叶剪音",UpgradeCode=uid('upgrade'))
 gen("Package",p,InstallerVersion="500",Compressed="yes",InstallScope="perUser",InstallPrivileges="limited",Platform="x64",SummaryCodepage="936")
 gen("MajorUpgrade",p,DowngradeErrorMessage="此电脑已安装更新版本。")
 gen("MediaTemplate",p,EmbedCab="yes",CompressionLevel="medium")
@@ -70,5 +70,4 @@ for key,where,label,exe,args in [
  gen('Shortcut',c,Id=key,Directory=where,Name=label,WorkingDirectory='INSTALLDIR',Target='[#F'+ident(pc/exe)+']',Arguments=args,Icon='Cut.ico')
 E.ElementTree(w).write(root/'Cut.wxs',encoding='utf-8',xml_declaration=True)
 subprocess.run([wix/'candle.exe','-nologo','-arch','x64','Cut.wxs'],cwd=root,check=True)
-subprocess.run([wix/'light.exe','-nologo','-sval','-spdb','-o',str(base/'LiyeCut-2.0.0-Windows-x64.msi'),'Cut.wixobj'],cwd=root,check=True)
-
+subprocess.run([wix/'light.exe','-nologo','-sval','-spdb','-o',str(base/'LiyeCut-2.1.0-Windows-x64.msi'),'Cut.wixobj'],cwd=root,check=True)

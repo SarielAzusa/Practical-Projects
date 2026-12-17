@@ -1,16 +1,25 @@
 <!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>利叶剪音</title><link rel="stylesheet" href="style.css">
-<header><b><i>∿</i> 利叶剪音</b><small>多轨工作台　2.0</small><button id="project">打开工程</button><input hidden type="file" id="session" accept=".liye"><button id="store">保存工程</button><button id="open">＋ 导入音频</button><input hidden type="file" multiple id="file"></header>
+<header><b><i>∿</i> 利叶剪音</b><small>多轨工作台　2.1</small><button id="project">打开工程</button><input hidden type="file" id="session" accept=".liye"><button id="store">保存工程</button><button id="open">＋ 导入音频</button><input hidden type="file" multiple id="file"></header>
 <main>
 <section id="drop"><div id="info"><div class="row"><small>当前素材</small><button id="demo">试用示例音频</button></div><strong id="name">拖入音频，开始剪辑</strong><p id="meta">可同时导入多个 NCM、MP3、FLAC、WAV 文件</p></div>
 <div class="bin"><div class="row"><b>项目素材 <small id="count">0</small></b><button id="preview">试听</button><button id="raw">保存原音频</button><button id="remove">移除</button></div><div id="items"></div></div></section>
 <fieldset id="studio"><article>
 <div class="tools"><button id="undo">↶ 撤销</button><button id="redo">↷ 重做</button><button id="razor" title="C 剃刀，V 移动">✂ 剃刀</button><button id="split" title="S 在播放头分割">分割</button><button id="cut">删除</button><button id="ripple">波纹删除</button><button id="keep">保留选区</button><button id="cross">交叉渐变</button><button id="snap" class="on">吸附</button><span></span><button id="add">＋ 音轨</button><button id="minus">−</button><button id="fit">1×</button><button id="plus">＋</button></div>
-<div id="editor"><div id="mix"></div><div id="scroll"><div id="lane"><canvas id="ruler"></canvas><div id="rows"></div><div id="region"></div><div id="needle"></div></div></div></div>
+<div class="tools" id="rangebar">
+<button id="markIn" title="I · 将播放头设为起点">[ 入点</button><input id="inTime" aria-label="入点时间" placeholder="00:00.000" maxlength="16">
+<button id="markOut" title="O · 将播放头设为终点">出点 ]</button><input id="outTime" aria-label="出点时间" placeholder="00:00.000" maxlength="16">
+<small id="length">拖动标尺框选</small><span></span>
+<button id="remember" title="M · 记下选区，不改变原音轨">＋ 记下选段</button><button id="toggle" aria-expanded="false">选段列表 · 0</button></div>
+<div id="workspace"><div id="editor"><div id="mix"></div><div id="scroll"><div id="lane"><canvas id="ruler"></canvas><div id="rows"></div><div id="flags"></div><div id="region"><i data-point="i" title="拖动入点"></i><i data-point="o" title="拖动出点"></i></div><div id="needle"></div></div></div></div>
+<aside id="ranges" hidden>
+<div class="row"><b>选段列表</b><button id="sort">按时间排序</button></div>
+<div id="marks"></div>
+<div class="row"><button id="divide">等分时间线</button><button id="inverse">反选区间</button></div></aside></div>
 <div class="tools inspector"><small id="clipName">选择片段调整参数</small><label>增益 dB<input id="db" type="number" step="1" min="-60" max="12"></label><label>淡入 s<input id="fi" type="number" step=".1" min="0"></label><label>淡出 s<input id="fo" type="number" step=".1" min="0"></label><button id="clear">取消选择</button></div>
-<div class="progress"><output id="time">00:00.000</output><input type="range" id="seek" min="0" max="1" value="0" step="any" aria-label="播放进度"><output id="total">00:00.000</output></div>
-<div class="transport"><small id="selection">未选中片段</small><div><button id="start" title="回到开头">|◀</button><button id="play" aria-label="播放或暂停">▶</button><button id="loop" title="循环播放">循环</button></div><label>监听 <input type="range" min="0" max="1" value=".75" step=".01" id="volume"></label></div>
+<div class="progress"><input id="time" aria-label="播放头时间" title="输入秒数或分:秒.毫秒，按回车跳转" value="00:00.000" maxlength="16"><input type="range" id="seek" min="0" max="1" value="0" step="any" aria-label="播放进度"><output id="total">00:00.000</output></div>
+<div class="transport"><small id="selection">未选中片段</small><div><button id="prev" title="上一剪辑点 · Shift + ←">‹</button><button id="start" title="回到开头">|◀</button><button id="play" aria-label="播放或暂停">▶</button><button id="nextCut" title="下一剪辑点 · Shift + →">›</button><button id="loop" title="循环播放">循环</button></div><label>监听 <input type="range" min="0" max="1" value=".75" step=".01" id="volume"></label></div>
 </article>
-<section id="export"><div><strong>混音导出</strong><p id="details">默认导出整条时间线</p></div><label><input type="checkbox" id="only"> 仅选区</label><select id="rate" aria-label="采样率"><option value="44100">44.1 kHz</option><option selected value="48000">48 kHz</option><option value="96000">96 kHz</option></select><select id="format" aria-label="导出格式"><option value="mp3">MP3 · 320 kbps</option><option value="flac">FLAC · 无损</option><option value="wav">WAV · 24 bit</option></select><button id="save">导出文件 ↓</button></section>
+<section id="export"><div><strong>混音导出</strong><p id="details">默认导出整条时间线</p></div><select id="scope" aria-label="导出范围"><option value="full">整条时间线</option><option value="range">仅当前选区</option><option value="join">按列表合并</option><option value="batch">分段导出 ZIP</option></select><select id="rate" aria-label="采样率"><option value="44100">44.1 kHz</option><option selected value="48000">48 kHz</option><option value="96000">96 kHz</option></select><select id="format" aria-label="导出格式"><option value="mp3">MP3 · 320 kbps</option><option value="flac">FLAC · 无损</option><option value="wav">WAV · 24 bit</option><option value="copy">MP3 · 免重编码</option></select><button id="save">导出文件 ↓</button></section>
 </fieldset>
-<p id="msg" role="status">拖动片段移动，拖两端修剪。在标尺上拖动框选，← / → 移动 1 秒，空格播放，I / O 标记入点和出点。</p>
-</main><script src="ncm.js"></script><script src="studio.js"></script></html>
+<p id="msg" role="status">在标尺上框选，按 M 记下选段。Ctrl + 滚轮缩放，← / → 移动 1 秒，Shift + 方向键跳转剪辑点。</p>
+</main><script src="ncm.js"></script><script src="studio.js"></script><script src="ranges.js"></script></html>
